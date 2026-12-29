@@ -34,7 +34,7 @@ use crate::jsonld::{
 
 /// `rdf:value`, which ODRL 2.2 uses to name the action inside an Action
 /// node that also carries an `odrl:refinement`.
-const RDF_VALUE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#value";
+pub(crate) const RDF_VALUE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#value";
 
 /// The ODRL classes this adapter recognizes as "this node is the policy".
 /// `Policy` itself is included because a document may state only the
@@ -586,7 +586,7 @@ fn collect_policy_nodes_mut<'a>(node: &'a mut Node, depth: usize, out: &mut Vec<
 /// after this runs (`NoPolicyNode` / `SeveralPolicyNodes`), so silently
 /// doing nothing here for those shapes is safe: there is no unambiguous
 /// "the policy" to push a target down from.
-fn push_down_policy_level_target(root: &mut Node) {
+pub(crate) fn push_down_policy_level_target(root: &mut Node) {
     let mut nodes: Vec<&mut Node> = Vec::new();
     collect_policy_nodes_mut(root, 0, &mut nodes);
     let [policy] = nodes.as_mut_slice() else {
@@ -629,7 +629,7 @@ fn policy_kind(iri: &str) -> Option<String> {
 
 /// This adapter's compaction convention for a *vocabulary* IRI — see this
 /// module's own doc comment. Never applied to a `rightOperand`.
-fn compact(iri: &str) -> String {
+pub(crate) fn compact(iri: &str) -> String {
     iri.strip_prefix(ODRL_NS).unwrap_or(iri).to_string()
 }
 
@@ -639,7 +639,7 @@ fn odrl(node: &Node, local: &str) -> Vec<Expanded> {
 
 /// The string an expanded value carries, whichever form it took: an IRI, a
 /// literal, or a node reference that is nothing but an `@id`.
-fn as_string(value: &Expanded) -> Option<String> {
+pub(crate) fn as_string(value: &Expanded) -> Option<String> {
     match value {
         Expanded::Iri(iri) => Some(iri.clone()),
         Expanded::Literal(lit) => Some(lit.clone()),
@@ -654,7 +654,10 @@ fn first_string(node: &Node, local: &str) -> Option<String> {
 
 // -- policy ---------------------------------------------------------------
 
-fn policy_from(node: &Node, warnings: &mut Vec<String>) -> Result<WirePolicy, IngestError> {
+pub(crate) fn policy_from(
+    node: &Node,
+    warnings: &mut Vec<String>,
+) -> Result<WirePolicy, IngestError> {
     let kind = node
         .types
         .iter()
@@ -1249,7 +1252,7 @@ fn constraint_from(value: &Expanded, depth: usize) -> Result<Constraint, IngestE
     Ok(Constraint::new(compact(&left), operator, right.join(",")))
 }
 
-fn operator_from(iri: &str) -> Result<Operator, IngestError> {
+pub(crate) fn operator_from(iri: &str) -> Result<Operator, IngestError> {
     match iri.strip_prefix(ODRL_NS).unwrap_or(iri) {
         "eq" => Ok(Operator::Eq),
         "neq" => Ok(Operator::Neq),

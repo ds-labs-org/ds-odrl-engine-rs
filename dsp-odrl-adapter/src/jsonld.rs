@@ -154,6 +154,16 @@ impl std::fmt::Display for JsonLdError {
 pub struct Expansion {
     pub node: Node,
     pub warnings: Vec<String>,
+    /// What isn't in `node`: a JSON-LD processor drops a key that expands to
+    /// nothing, a null, a language. `ingest_policy` leaves it at that;
+    /// `ingest_policy_strict` refuses.
+    pub dropped: Vec<String>,
+}
+
+#[derive(Default)]
+struct Notes {
+    warnings: Vec<String>,
+    dropped: Vec<String>,
 }
 
 /// One term definition in an active context.
@@ -527,13 +537,13 @@ fn expand_value(
     ctx: &Ctx,
     type_mapping: Option<&str>,
     value: &serde_json::Value,
-    warnings: &mut Vec<String>,
+    notes: &mut Notes,
 ) -> Result<Vec<Expanded>, JsonLdError> {
     match value {
         serde_json::Value::Array(items) => {
             let mut out = Vec::new();
             for item in items {
-                out.extend(expand_value(child_base, ctx, type_mapping, item, warnings)?);
+                out.extend(expand_value(child_base, ctx, type_mapping, item, notes)?);
             }
             Ok(out)
         }
@@ -543,6 +553,11 @@ fn expand_value(
                 // because `engine::Constraint::right_operand` is a single
                 // opaque `String` compared against a host claim — see the
                 // README's "What is dropped".
+                let other = |k: &&String| !["@value", "@type"].contains(&k.as_str());
+                notes.dropped.extend(map.keys().filter(other).cloned());
+                if scalar_to_string(v).is_none() {
+                    notes.dropped.push(format!("the @value {v}"));
+                }
                 return Ok(scalar_to_string(v)
                     .map(Expanded::Literal)
                     .into_iter()
@@ -556,9 +571,7 @@ fn expand_value(
                     return Ok(vec![Expanded::Iri(iri)]);
                 }
             }
-            Ok(vec![Expanded::Node(expand_node(
-                child_base, map, warnings,
-            )?)])
+            Ok(vec![Expanded::Node(expand_node(child_base, map, notes)?)])
         }
         serde_json::Value::Null => Ok(Vec::new()),
         scalar => {
@@ -570,7 +583,7 @@ fn expand_value(
                     let vocab = type_mapping == Some("@vocab");
                     let (iri, resolved) = expand_iri(ctx, &s, vocab);
                     if !resolved {
-                        warnings.push(format!(
+                        notes.warnings.push(format!(
                             "{s:?} sits in a position the active context coerces to \
                              {} but no term, prefix or @vocab resolves it — taken verbatim",
                             type_mapping.unwrap_or("@id")
@@ -589,7 +602,7 @@ fn expand_value(
 fn expand_node(
     base: &Ctx,
     obj: &serde_json::Map<String, serde_json::Value>,
-    warnings: &mut Vec<String>,
+    notes: &mut Notes,
 ) -> Result<Node, JsonLdError> {
     let mut base = base.clone();
     if let Some(local) = obj.get("@context") {
@@ -601,11 +614,19 @@ fn expand_node(
     for (key, value) in obj {
         match expand_key(&ctx, key) {
             Key::Id => {
+                if value.as_str().is_none() || node.id.is_some() {
+                    notes.dropped.push(format!("{key} {value}"));
+                }
                 if let Some(id) = value.as_str() {
                     node.id = Some(expand_iri(&ctx, id, false).0);
                 }
             }
             Key::Type => {
+                let several = value.as_array().map(Vec::as_slice);
+                let mut types = several.unwrap_or(std::slice::from_ref(value)).iter();
+                if types.any(|t| !t.is_string()) {
+                    notes.dropped.push(format!("{key} {value}"));
+                }
                 let raw: Vec<&str> = match value {
                     serde_json::Value::String(s) => vec![s.as_str()],
                     serde_json::Value::Array(items) => {
@@ -616,11 +637,23 @@ fn expand_node(
                 node.types
                     .extend(raw.into_iter().map(|t| expand_iri(&ctx, t, true).0));
             }
-            Key::Dropped => {}
+            Key::Dropped if key == "@context" => {}
+            Key::Dropped => notes.dropped.push(format!("{key} means nothing here")),
             Key::Property(iri) => {
+                let null = |v: &serde_json::Value| v.is_null();
+                if null(value) || value.as_array().is_some_and(|a| a.iter().any(null)) {
+                    notes.dropped.push(format!("{key} is null"));
+                }
+                let group = ["and", "or", "xone", "andSequence"];
+                let is_group = iri
+                    .strip_prefix(ODRL_NS)
+                    .is_some_and(|t| group.contains(&t));
+                if is_group && value.as_array().is_some_and(Vec::is_empty) {
+                    notes.dropped.push(format!("{key} is empty"));
+                }
                 let type_mapping = ctx.terms.get(key).and_then(|d| d.type_mapping.clone());
                 let values =
-                    expand_value(&child_base, &ctx, type_mapping.as_deref(), value, warnings)?;
+                    expand_value(&child_base, &ctx, type_mapping.as_deref(), value, notes)?;
                 node.push(iri, values);
             }
         }
@@ -631,9 +664,13 @@ fn expand_node(
 /// Expands one JSON-LD document into a node tree.
 pub fn expand(doc: &serde_json::Value) -> Result<Expansion, JsonLdError> {
     let obj = doc.as_object().ok_or(JsonLdError::NotANodeObject)?;
-    let mut warnings = Vec::new();
-    let node = expand_node(&Ctx::default(), obj, &mut warnings)?;
-    Ok(Expansion { node, warnings })
+    let mut notes = Notes::default();
+    let node = expand_node(&Ctx::default(), obj, &mut notes)?;
+    Ok(Expansion {
+        node,
+        warnings: notes.warnings,
+        dropped: notes.dropped,
+    })
 }
 
 // -- N1: internalization of external references -----------------------

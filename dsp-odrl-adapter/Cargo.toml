@@ -26,3 +26,6 @@ required-features = ["dsp-ingest"]
 engine = { path = "../engine", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
+
+[dev-dependencies]
+profile-interpreter = { path = "../profile-interpreter" }

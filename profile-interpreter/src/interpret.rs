@@ -127,6 +127,39 @@ pub fn interpret(
     duty_mode: DutyMode,
     behaviour: Behaviour,
 ) -> Interpreted {
+    interpret_named(graph, id_override, duty_mode, behaviour, Names::Local)
+}
+
+/// How the actions and left operands of a profile are named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Names {
+    /// The end of the IRI: `https://example.org/actions#start` is `start`. Two terms of two
+    /// vocabularies may then have one name.
+    #[default]
+    Local,
+    /// As `dsp-odrl-adapter` reads them in a policy: without its namespace for an ODRL term, whole
+    /// for any other. **A host that takes its policies from that crate needs this one,** or no
+    /// policy on an action of its own is recognized.
+    Iri,
+}
+
+impl Names {
+    fn of(self, iri: &str) -> &str {
+        match self {
+            Self::Local => local_name(iri),
+            Self::Iri => iri.strip_prefix(&odrl("")).unwrap_or(iri),
+        }
+    }
+}
+
+/// [`interpret`], with the names as `names` says.
+pub fn interpret_named(
+    graph: &Graph,
+    id_override: Option<String>,
+    duty_mode: DutyMode,
+    behaviour: Behaviour,
+    names: Names,
+) -> Interpreted {
     let mut warnings = Vec::new();
 
     let id = id_override
@@ -142,17 +175,17 @@ pub fn interpret(
     let mut actions: Vec<ActionDecl> = declared_action_iris
         .iter()
         .map(|action| {
-            let included_in = graph.object_node(action, &odrl("includedIn")).map(|parent| local_name(&parent).to_string());
+            let included_in = graph.object_node(action, &odrl("includedIn")).map(|parent| names.of(&parent).to_string());
             if let Some(parent) = &included_in {
                 warnings.push(format!(
                     "{} declares odrl:includedIn {} — captured as a real ActionDecl edge, so a permission for {} now covers a request for {} via engine::ResolvedConfig::covers",
-                    local_name(action),
+                    names.of(action),
                     parent,
                     parent,
-                    local_name(action),
+                    names.of(action),
                 ));
             }
-            ActionDecl { id: local_name(action).to_string(), included_in }
+            ActionDecl { id: names.of(action).to_string(), included_in }
         })
         .collect();
     actions.sort_by(|a, b| a.id.cmp(&b.id));
@@ -167,7 +200,7 @@ pub fn interpret(
     }
     let mut declared_left_operands: Vec<String> = declared_left_operand_iris
         .iter()
-        .map(|iri| local_name(iri).to_string())
+        .map(|iri| names.of(iri).to_string())
         .collect();
     declared_left_operands.sort();
     declared_left_operands.dedup();
@@ -284,6 +317,27 @@ odrl:transfer a odrl:Action ."#,
             !resolved.covers("sell", "transfer"),
             "coverage does not run backwards"
         );
+    }
+
+    #[test]
+    fn names_can_be_those_of_the_policies() {
+        let g = graph(
+            r#"@prefix odrl: <http://www.w3.org/ns/odrl/2/>.
+@prefix ex: <http://example.org/>.
+odrl:read a odrl:Action ; odrl:includedIn odrl:use .
+ex:read a odrl:Action ; odrl:includedIn odrl:use .
+ex:role a odrl:LeftOperand ."#,
+        );
+        let read = |names| interpret_named(&g, None, DutyMode::Deny, Behaviour::Closed, names);
+        // Two actions, one name: one is lost.
+        assert_eq!(action_ids(&read(Names::Local)), ["read"]);
+        let named = read(Names::Iri);
+        assert_eq!(action_ids(&named), ["http://example.org/read", "read"]);
+        assert_eq!(
+            included_in_of(&named, "http://example.org/read"),
+            Some("use")
+        );
+        assert_eq!(named.declared_left_operands, ["http://example.org/role"]);
     }
 
     #[test]

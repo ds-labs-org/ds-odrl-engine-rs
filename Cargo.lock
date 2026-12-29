@@ -273,6 +273,7 @@ name = "dsp-odrl-adapter"
 version = "0.1.0"
 dependencies = [
  "engine",
+ "profile-interpreter",
  "serde",
  "serde_json",
 ]

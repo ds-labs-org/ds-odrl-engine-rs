@@ -3,12 +3,12 @@
 //! module doc for exactly what is and isn't derived from the document.
 //!
 //! Usage:
-//!   profile-interpreter interpret <file> [--format ttl|jsonld] [--id <uri>] [--duty-mode advise|deny] [--behaviour open|closed]
+//!   profile-interpreter interpret <file> [--format ttl|jsonld] [--id <uri>] [--duty-mode advise|deny] [--names local|iri] [--behaviour open|closed]
 //!     -> prints one engine::Profile as JSON (this profile's own
 //!        actions/duty_mode/behaviour; Section 4.4's per-profile shape —
 //!        internal, not wire-shaped, since one profile alone is not a
 //!        request config)
-//!   profile-interpreter resolve <file>... [--duty-mode advise|deny] [--behaviour open|closed]
+//!   profile-interpreter resolve <file>... [--duty-mode advise|deny] [--names local|iri] [--behaviour open|closed]
 //!     -> interprets every file, engine::resolve()s them, and prints the
 //!        result as a wire-shaped engine::wire::RequestConfig
 //!        (`@type`/`@id`/`odrl:action`/`odrl:includedIn`/`dutyMode`/
@@ -32,7 +32,7 @@ use engine::wire::WireActionDecl;
 use engine::{Behaviour, DutyMode};
 
 use profile_interpreter::graph::{parse_by_extension, Graph};
-use profile_interpreter::interpret::interpret;
+use profile_interpreter::interpret::{interpret_named, Names};
 
 /// `resolve` merges N documents, each with its own id — there is no single
 /// profile IRI to carry as the merged config's `@id`, and `RequestConfig`'s
@@ -69,7 +69,7 @@ fn load(path: &PathBuf, format: Option<&str>) -> Result<Graph, String> {
 fn run() -> Result<(), String> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
-        return Err("usage: profile-interpreter <interpret|resolve> <file>... [--format ttl|jsonld] [--id <uri>] [--duty-mode advise|deny]".to_string());
+        return Err("usage: profile-interpreter <interpret|resolve> <file>... [--format ttl|jsonld] [--id <uri>] [--duty-mode advise|deny] [--names local|iri]".to_string());
     }
     let command = args.remove(0);
 
@@ -78,6 +78,7 @@ fn run() -> Result<(), String> {
     let mut id: Option<String> = None;
     let mut duty_mode = DutyMode::Advise;
     let mut behaviour = Behaviour::Open;
+    let mut names = Names::default();
 
     let mut i = 0;
     while i < args.len() {
@@ -96,6 +97,18 @@ fn run() -> Result<(), String> {
             }
             "--behaviour" => {
                 behaviour = parse_behaviour(args.get(i + 1).ok_or("--behaviour needs a value")?)?;
+                i += 2;
+            }
+            "--names" => {
+                names = match args.get(i + 1).map(String::as_str) {
+                    Some("local") => Names::Local,
+                    Some("iri") => Names::Iri,
+                    other => {
+                        return Err(format!(
+                            "--names must be \"local\" or \"iri\", got {other:?}"
+                        ))
+                    }
+                };
                 i += 2;
             }
             other => {
@@ -117,7 +130,7 @@ fn run() -> Result<(), String> {
                 );
             }
             let g = load(&files[0], format.as_deref())?;
-            let interpreted = interpret(&g, id, duty_mode, behaviour);
+            let interpreted = interpret_named(&g, id, duty_mode, behaviour, names);
             for warning in &interpreted.warnings {
                 eprintln!("warning: {warning}");
             }
@@ -134,7 +147,7 @@ fn run() -> Result<(), String> {
             let mut profiles = Vec::new();
             for path in &files {
                 let g = load(path, format.as_deref())?;
-                let interpreted = interpret(&g, None, duty_mode, behaviour);
+                let interpreted = interpret_named(&g, None, duty_mode, behaviour, names);
                 for warning in &interpreted.warnings {
                     eprintln!("warning ({}): {warning}", path.display());
                 }

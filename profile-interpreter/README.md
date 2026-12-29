@@ -132,6 +132,13 @@ profile-interpreter interpret examples/odrl-2.2-common-actions.ttl
 profile-interpreter resolve examples/odrl-2.2-common-actions.ttl my-extension-profile.ttl --duty-mode advise --behaviour open
 ```
 
+## Names of the actions
+
+By default, an action is named by the end of its IRI: `https://example.org/actions#start` is
+`start`. `dsp-odrl-adapter` reads the same action in a policy with its whole IRI, so the engine
+wouldn't recognize it. With `--names iri` (`interpret_named` and `Names::Iri` in the library), the
+names are those of that crate: `read` for an ODRL action, the whole IRI for any other.
+
 ## As a library
 
 This CLI is a thin shell over `src/lib.rs` (`pub mod graph; pub mod

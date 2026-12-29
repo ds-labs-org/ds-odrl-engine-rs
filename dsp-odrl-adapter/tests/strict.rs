@@ -177,6 +177,12 @@ fn what_would_be_lost_is_refused() {
             d["permission"][0]["constraint"][0]["or"] =
                 json!([{ "leftOperand": "recipient", "operator": "eq", "rightOperand": "x" }])
         }),
+        ("a group without a condition", "or", |d| {
+            d["permission"][0]["constraint"][0]["or"] = json!([])
+        }),
+        ("two names", "urn:policy:1", |d| {
+            d["@id"] = json!("urn:policy:2")
+        }),
         ("a value with a comma", "comma", |d| {
             d["permission"][0]["constraint"][0] = json!({ "leftOperand": "recipient", "operator": "isAnyOf", "rightOperand": ["a,b", "c"] })
         }),
