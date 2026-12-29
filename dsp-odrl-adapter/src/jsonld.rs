@@ -644,16 +644,24 @@ fn expand_node(
                 if null(value) || value.as_array().is_some_and(|a| a.iter().any(null)) {
                     notes.dropped.push(format!("{key} is null"));
                 }
-                let group = ["and", "or", "xone", "andSequence"];
-                let is_group = iri
-                    .strip_prefix(ODRL_NS)
-                    .is_some_and(|t| group.contains(&t));
-                if is_group && value.as_array().is_some_and(Vec::is_empty) {
-                    notes.dropped.push(format!("{key} is empty"));
-                }
                 let type_mapping = ctx.terms.get(key).and_then(|d| d.type_mapping.clone());
                 let values =
                     expand_value(&child_base, &ctx, type_mapping.as_deref(), value, notes)?;
+                // Read as absent, which means "any": an empty list of assets
+                // would be every asset.
+                let narrows = [
+                    "target",
+                    "constraint",
+                    "refinement",
+                    "and",
+                    "or",
+                    "xone",
+                    "andSequence",
+                ];
+                let is_one = |t: &str| narrows.contains(&t);
+                if values.is_empty() && iri.strip_prefix(ODRL_NS).is_some_and(is_one) {
+                    notes.dropped.push(format!("{key} is empty"));
+                }
                 node.push(iri, values);
             }
         }

@@ -135,7 +135,7 @@ let policy = ingest_policy_strict(document, &Known {
 })?;
 ```
 
-- **Refused, among others:** an unknown property, a key written twice, a null, a refined asset or
+- **Refused, among others:** an unknown property, a key written twice, a null, an empty list of assets or conditions (it would mean "any"), a refined asset or
   party, the assignee of a rule, `odrl:unit`, `odrl:inheritFrom`, a value with a comma in a list, a
   date that the engine can't compare, `isPartOf` and `andSequence`, which it only approximates.
 - **An action has to be declared by a profile,** and a left operand has to be a fact that the host
