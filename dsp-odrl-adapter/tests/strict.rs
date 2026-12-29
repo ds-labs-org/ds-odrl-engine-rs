@@ -180,6 +180,16 @@ fn what_would_be_lost_is_refused() {
         ("a group without a condition", "or", |d| {
             d["permission"][0]["constraint"][0]["or"] = json!([])
         }),
+        ("a permission on an empty list of assets", "target", |d| {
+            d["permission"][0]["target"] = json!([])
+        }),
+        ("an empty list of conditions", "constraint", |d| {
+            d["permission"][0]["constraint"] = json!([[]])
+        }),
+        ("an empty refinement", "refinement", |d| {
+            d["permission"][0]["action"] =
+                json!({ "rdf:value": { "@id": "op:start" }, "refinement": [] })
+        }),
         ("two names", "urn:policy:1", |d| {
             d["@id"] = json!("urn:policy:2")
         }),
