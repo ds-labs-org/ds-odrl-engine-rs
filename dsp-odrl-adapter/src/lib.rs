@@ -17,6 +17,12 @@ mod jsonld;
 mod ingest;
 
 #[cfg(feature = "dsp-ingest")]
+mod strict;
+
+#[cfg(feature = "dsp-ingest")]
+pub use strict::{ingest_policy_strict, Known, Refused};
+
+#[cfg(feature = "dsp-ingest")]
 pub use ingest::{
     detect_inconsistencies, ingest_policy, ingest_policy_value, minimal_config, request_for,
     Inconsistency, IngestError, Ingested, RuleSlot,

@@ -116,6 +116,39 @@ previously-shipped artifact in this repository was non-deterministic from
 skipping exactly this step, and a direct `serde_json::to_string` of the
 same `Request` still reorders its `claims` object between processes today.
 
+## For a host that enforces: `ingest_policy_strict`
+
+`ingest_policy` is made to look at any policy. It warns of some of what it drops, and says nothing
+of a property that it doesn't know: with `prohibitions` instead of `prohibition`, the prohibition is
+gone, and with `constraints` instead of `constraint` the permission has no condition left.
+
+`ingest_policy_strict` reads a policy as it is written, or refuses it, with every reason and its
+place:
+
+```rust
+use dsp_odrl_adapter::{ingest_policy_strict, Known};
+
+let policy = ingest_policy_strict(document, &Known {
+    config: &config,                       // the one that evaluates it, from profile-interpreter
+    profiles: &["https://example.org/actions"],
+    left_operands: &["dateTime", "https://example.org/claims#role"],
+})?;
+```
+
+- **Refused, among others:** an unknown property, a key written twice, a null, an empty list of assets or conditions (it would mean "any"), a refined asset or
+  party, the assignee of a rule, `odrl:unit`, `odrl:inheritFrom`, a value with a comma in a list, a
+  date that the engine can't compare, `isPartOf` and `andSequence`, which it only approximates.
+- **An action has to be declared by a profile,** and a left operand has to be a fact that the host
+  gives in every request: a missing one undoes a prohibition.
+- **An assignee is accepted only when the configuration makes the engine look at it.** Otherwise the
+  policy would apply to everyone.
+- **The document is the policy itself,** a `Set`, an `Offer` or an `Agreement`, not the message
+  around it.
+- **Actions outside ODRL keep their whole IRI,** so build the configuration with
+  `profile_interpreter::interpret::interpret_named` and `Names::Iri` (`--names iri`).
+
+The host still has to evaluate with `Behaviour::Closed`, and to say who may write a policy.
+
 ## What it ingests
 
 Two document shapes, decided by content rather than by a flag:

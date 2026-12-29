@@ -127,3 +127,9 @@ and the four pinned context documents, all fetched 2026-09-06) plus unit
 tests, and the compliance suite's 68/68 result is untouched by it: nothing
 in `engine`, `compliance-runner` or `compliance/reports/` changed.
 
+### For a host that enforces what it ingests
+
+`ingest_policy` drops what it can't map, sometimes with a warning only. A host that enforces policies
+uses `ingest_policy_strict`, which refuses a policy that the engine wouldn't apply as it is written.
+See [`dsp-odrl-adapter/README.md`](../dsp-odrl-adapter/README.md). The configuration then has to come
+from `profile-interpreter` with `--names iri`.
