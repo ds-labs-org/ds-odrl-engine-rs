@@ -128,6 +128,9 @@ for tag in $tags; do
 
   commit="$(git -C "$repo_root" rev-list -n1 "$tag")"
   date="$(git -C "$repo_root" log -1 --format=%cI "$commit")"
+  # Newer versions of git write UTC as "Z", older ones as "+00:00": one form, or
+  # the report depends on who builds it.
+  date="${date/%Z/+00:00}"
   subject="$(git -C "$repo_root" log -1 --format=%s "$commit")"
 
   (
